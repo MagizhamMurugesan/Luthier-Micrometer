@@ -1041,31 +1041,58 @@
 
   function drawHUD() {
     ctx.save();
-    ctx.font = "16px Georgia, serif";
-    ctx.fillStyle = "#d8ccb8";
-    const activeStations = stations.filter((s) => s.active !== false);
-    const doneCount = activeStations.filter((s) => s.done).length;
-    ctx.fillText(`Level ${currentLevel} | Calibrations: ${doneCount} / ${activeStations.length}`, 28, 36);
-    ctx.fillText(`Composure: ${Math.ceil(sanity)}%`, 28, 60);
-    ctx.fillStyle = stringTension >= 80 ? "#e06c65" : stringTension >= 50 ? "#e8b468" : "#d8ccb8";
-    ctx.fillText(`String Tension: ${Math.round(stringTension)}%`, 28, 84);
-    ctx.fillStyle = "#d8ccb8";
-    ctx.fillText(`Lamp: ${lampOn ? "ON" : "DOUSED"} [SPACE]`, 28, 108);
+    // Subtle dark HUD backing panels for readability
+    ctx.fillStyle = "rgba(10, 8, 7, 0.62)";
+    ctx.fillRect(16, 14, 320, currentLevel === 2 ? 144 : 104);
+    ctx.fillRect(W - 266, 14, 250, 120);
+
+    const m1 = stations[0];
+    const m2 = stations[3];
+    const b1 = stations[1];
+    const b2 = stations[4];
+
+    // Left HUD: Level, Objective, Micrometers & Marble Progress
+    ctx.font = "bold 15px Georgia, serif";
+    ctx.fillStyle = "#f0c87d";
+    const objText =
+      currentLevel === 1 ? "Level 1: Calibrate & Cross West Bridge" : "Level 2: Guide Both Marbles Safely";
+    ctx.fillText(objText, 28, 36);
+
+    ctx.font = "14px Georgia, serif";
+    ctx.fillStyle = m1.done ? "#8eb882" : "#d8ccb8";
+    ctx.fillText(`Left Mic: ${m1.value.toFixed(2)} / ${m1.target.toFixed(2)} mm`, 28, 60);
+
+    ctx.fillStyle = b1.done ? "#8eb882" : "#c7b8a1";
+    ctx.fillText(`West Marble: ${Math.round(b1.progress)}%`, 28, 82);
+
     if (currentLevel === 2) {
-      const m1 = stations[0];
-      const m2 = stations[3];
-      ctx.fillStyle = levelTimer <= 20 ? "#e06c65" : "#d8ccb8";
-      ctx.fillText(`Time Left: ${Math.ceil(levelTimer)}s`, W - 150, 60);
-      ctx.fillStyle = m1.done ? "#8eb882" : "#c7b8a1";
-      ctx.fillText(`Left Target: ${m1.value.toFixed(2)} / ${m1.target.toFixed(2)} mm`, 28, 132);
-      ctx.fillStyle = m2.done ? "#8eb882" : "#c7b8a1";
-      ctx.fillText(`Right Target: ${m2.value.toFixed(2)} / ${m2.target.toFixed(2)} mm`, 28, 156);
+      ctx.fillStyle = m2.done ? "#8eb882" : "#d8ccb8";
+      ctx.fillText(`Right Mic: ${m2.value.toFixed(2)} / ${m2.target.toFixed(2)} mm`, 28, 108);
+
+      ctx.fillStyle = b2.done ? "#8eb882" : "#c7b8a1";
+      ctx.fillText(`East Marble: ${Math.round(b2.progress)}%`, 28, 130);
+    } else {
+      ctx.fillStyle = "#b8a892";
+      ctx.fillText(`Lamp: ${lampOn ? "ON" : "DOUSED"} [SPACE]`, 28, 104);
     }
-    ctx.fillText(`Audio: ${muted ? "MUTED" : "ON"} [M]`, W - 150, 36);
+
+    // Right HUD: Time, String Tension, Composure, Lamp & Audio
+    ctx.font = "14px Georgia, serif";
+    ctx.fillStyle = currentLevel === 2 && levelTimer <= 20 ? "#e06c65" : "#d8ccb8";
+    ctx.fillText(currentLevel === 2 ? `Time Left: ${Math.ceil(levelTimer)}s` : "Mode: Guided Starter", W - 252, 36);
+
+    const tensionLabel = stringTension >= 80 ? "CRITICAL" : stringTension >= 50 ? "ELEVATED" : "CALM";
+    ctx.fillStyle = stringTension >= 80 ? "#e06c65" : stringTension >= 50 ? "#e8b468" : "#8eb882";
+    ctx.fillText(`Tension: ${Math.round(stringTension)}% (${tensionLabel})`, W - 252, 58);
+
+    ctx.fillStyle = sanity <= 30 ? "#e06c65" : "#d8ccb8";
+    ctx.fillText(`Composure: ${Math.ceil(sanity)}%`, W - 252, 80);
+
+    ctx.fillStyle = "#c7b8a1";
+    ctx.fillText(`Lamp: ${lampOn ? "ON" : "DOUSED"} [SPACE]  |  [M] ${muted ? "Muted" : "Audio"}`, W - 252, 104);
 
     if (currentLevel === 1) {
-      const mic1 = stations[0];
-      const stepText = !mic1.done
+      const stepText = !m1.done
         ? "Step 1/2: Drag the Left Micrometer (or press Arrow/Q/E keys) to dial 0.42 mm."
         : "Step 2/2: Bridge aligned! Hold Left Click on the West Marble Bridge to release the marble.";
       ctx.textAlign = "center";
@@ -1077,8 +1104,8 @@
     if (messageTimer > 0) {
       ctx.textAlign = "center";
       ctx.font = "18px Georgia, serif";
-      ctx.fillStyle = threatPhase === "manifest" ? "#e07a5f" : "#e6d8c3";
-      ctx.fillText(message, W / 2, H - 30);
+      ctx.fillStyle = threatPhase === "manifest" || hazardWarning > 0 ? "#e07a5f" : "#e6d8c3";
+      ctx.fillText(message, W / 2, H - 28);
     }
     ctx.restore();
   }
