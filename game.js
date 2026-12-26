@@ -666,6 +666,31 @@
       ctx.fillRect(b.x + b.w - 50, b.y + b.h - 20, 28, 75);
     }
 
+    // Split-lane acoustic rails on West & East benches (leading to two marble destinations)
+    const lanes = [
+      { x1: 375, y1: 470, x2: 515, y2: 470, destX: 505, destY: 470 },
+      { x1: 1005, y1: 470, x2: 1145, y2: 470, destX: 1135, destY: 470 },
+    ];
+    for (const lane of lanes) {
+      ctx.strokeStyle = "#4d3a24";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(lane.x1, lane.y1 - 14);
+      ctx.lineTo(lane.x2, lane.y2 - 14);
+      ctx.moveTo(lane.x1, lane.y1 + 14);
+      ctx.lineTo(lane.x2, lane.y2 + 14);
+      ctx.stroke();
+
+      // Brass marble destination receiver cup
+      ctx.fillStyle = "#18130e";
+      ctx.beginPath();
+      ctx.arc(lane.destX, lane.destY, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#8c6b32";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
     // Bench vises
     ctx.fillStyle = "#2b2d30";
     ctx.fillRect(72, 460, 44, 62);
@@ -932,14 +957,15 @@
       ctx.fill();
     }
 
-    // Overhead lamp cone + dark vignette
+    // Overhead lamp cone + dark vignette (darker & tighter in Level 2)
     const lx = W * 0.5;
     const ly = 45;
-    const radius = lampOn ? 620 * lampFlicker : 150;
-    const darkness = ctx.createRadialGradient(lx, 320, 40, lx, 320, Math.max(180, radius));
-    darkness.addColorStop(0, `rgba(255, 195, 120, ${0.12 * lampFlicker})`);
-    darkness.addColorStop(0.45, `rgba(10, 7, 5, ${lampOn ? 0.38 : 0.88})`);
-    darkness.addColorStop(1, "rgba(0, 0, 0, 0.95)");
+    const baseRadius = currentLevel === 2 ? 500 : 620;
+    const radius = lampOn ? baseRadius * lampFlicker : 130;
+    const darkness = ctx.createRadialGradient(lx, 320, 35, lx, 320, Math.max(160, radius));
+    darkness.addColorStop(0, `rgba(255, 195, 120, ${0.11 * lampFlicker})`);
+    darkness.addColorStop(0.45, `rgba(8, 6, 5, ${lampOn ? (currentLevel === 2 ? 0.52 : 0.38) : 0.92})`);
+    darkness.addColorStop(1, "rgba(0, 0, 0, 0.97)");
 
     ctx.fillStyle = darkness;
     ctx.fillRect(0, 0, W, H);
