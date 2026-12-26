@@ -90,6 +90,7 @@
   let lampFlicker = 1;
   let sanity = 100;
   let pressure = 18; // 0..100 central mechanical pressure gauge
+  let stringTension = 10; // 0..100 dissonant string tension hazard
   let threat = 0; // 0..100
   let threatPhase = "dormant"; // dormant | stalking | manifest
   let threatTimer = 6;
@@ -189,6 +190,7 @@
   function resetGame() {
     sanity = 100;
     pressure = 18;
+    stringTension = 10;
     threat = 0;
     threatPhase = "dormant";
     threatTimer = 5 + Math.random() * 4;
@@ -223,8 +225,10 @@
     const newDiff = Math.abs(mic.value - mic.target);
     if (newDiff < prevDiff) {
       pressure = Math.max(0, pressure - Math.abs(delta) * 18);
+      stringTension = Math.max(0, stringTension - Math.abs(delta) * 24);
     } else if (newDiff > prevDiff) {
       pressure = Math.min(100, pressure + Math.abs(delta) * 32);
+      stringTension = Math.min(100, stringTension + Math.abs(delta) * 38);
     }
     mic.progress = Math.max(0, 100 - newDiff * 250);
     if (Math.random() < 0.35) playClick();
@@ -399,6 +403,9 @@
       }
     }
 
+    // Passive string tension decay when not actively erring
+    stringTension = Math.max(0, stringTension - dt * 2.2);
+
     // 2D Marble Physics (gravity, friction, collision)
     for (const s of stations) {
       if (!s.isBridge || s.done) continue;
@@ -460,17 +467,24 @@
           if (s.isBridge) {
             const mic = stations.find((m) => m.id === s.micrometerId);
             const diff = mic ? Math.abs(mic.value - mic.target) : 1;
+            if (stringTension >= 80) {
+              message = "Dissonant string tension is critical — marble route blocked!";
+              messageTimer = 2;
+              break;
+            }
             if (diff > 0.015) {
               // Nudge marble slightly so it slips/falls on misaligned bridge
               s.vx = Math.max(s.vx, 28);
               pressure = Math.min(100, pressure + 22 * dt);
-              message = `${s.name} is misaligned — pressure rising!`;
+              stringTension = Math.min(100, stringTension + 26 * dt);
+              message = `${s.name} is misaligned — pressure & tension rising!`;
               messageTimer = 2;
               break;
             }
             // Apply gentle rolling force across the calibrated bridge
             s.vx = Math.min(65, s.vx + 140 * dt);
             pressure = Math.max(0, pressure - 8 * dt);
+            stringTension = Math.max(0, stringTension - 10 * dt);
             if (Math.random() < dt * 5) playClick();
             break;
           }
@@ -675,13 +689,15 @@
     ctx.lineTo(28, 4);
     ctx.stroke();
 
-    // Tensioned strings across the narrow bridge
-    ctx.strokeStyle = "#d9cfbd";
+    // Vibrating tensioned strings across the narrow bridge
+    const vibAmp = (stringTension / 100) * 3.8;
+    ctx.strokeStyle = stringTension >= 80 ? "#e06c65" : "#d9cfbd";
     ctx.lineWidth = 1;
     for (let i = -24; i <= 24; i += 12) {
+      const vib = Math.sin(elapsed * 45 + i) * vibAmp;
       ctx.beginPath();
       ctx.moveTo(i, -28);
-      ctx.lineTo(i, 28);
+      ctx.quadraticCurveTo(i + vib, 0, i, 28);
       ctx.stroke();
     }
 
@@ -700,8 +716,8 @@
     ctx.save();
     ctx.font = "12px Georgia, serif";
     ctx.textAlign = "center";
-    ctx.fillStyle = statusColor;
-    ctx.fillText(statusLabel, x, y - 36);
+    ctx.fillStyle = stringTension >= 80 ? "#e06c65" : statusColor;
+    ctx.fillText(stringTension >= 80 ? "ROUTE BLOCKED" : statusLabel, x, y - 36);
     ctx.restore();
   }
 
@@ -890,7 +906,10 @@
     const doneCount = stations.filter((s) => s.done).length;
     ctx.fillText(`Calibrations: ${doneCount} / ${stations.length}`, 28, 36);
     ctx.fillText(`Composure: ${Math.ceil(sanity)}%`, 28, 60);
-    ctx.fillText(`Lamp: ${lampOn ? "ON" : "DOUSED"} [SPACE]`, 28, 84);
+    ctx.fillStyle = stringTension >= 80 ? "#e06c65" : stringTension >= 50 ? "#e8b468" : "#d8ccb8";
+    ctx.fillText(`String Tension: ${Math.round(stringTension)}%`, 28, 84);
+    ctx.fillStyle = "#d8ccb8";
+    ctx.fillText(`Lamp: ${lampOn ? "ON" : "DOUSED"} [SPACE]`, 28, 108);
     ctx.fillText(`Audio: ${muted ? "MUTED" : "ON"} [M]`, W - 150, 36);
 
     if (messageTimer > 0) {
@@ -923,6 +942,13 @@
   }
 
   function render() {
+    ctx.save();
+    // Subtle screen distortion when dissonant string tension is high
+    if (gameState === STATE.PLAYING && stringTension > 50) {
+      const shake = ((stringTension - 50) / 50) * 2.5;
+      ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+    }
+
     drawWorkshopBackground();
     drawEquipment();
     drawStations();
@@ -952,6 +978,7 @@
         "Click or press [SPACE] to play again"
       );
     }
+    ctx.restore();
   }
 
   function loop(timestamp) {
