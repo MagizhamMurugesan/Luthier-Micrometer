@@ -111,9 +111,12 @@
     {
       id: "micrometer-1",
       name: "Left Mechanical Micrometer Rig",
+      isMicrometer: true,
       x: 215,
       y: 430,
       r: 34,
+      value: 0.12,
+      target: 0.42,
       progress: 0,
       done: false,
       pitch: 220,
@@ -141,9 +144,12 @@
     {
       id: "micrometer-2",
       name: "Right Mechanical Micrometer Rig",
+      isMicrometer: true,
       x: 845,
       y: 430,
       r: 34,
+      value: 0.85,
+      target: 0.68,
       progress: 0,
       done: false,
       pitch: 293.7,
@@ -160,6 +166,11 @@
     },
   ];
 
+  let activeMicrometer = stations[0];
+  let draggingMicrometer = null;
+  let dragLastX = 0;
+  const keysHeld = new Set();
+
   function resetGame() {
     sanity = 100;
     threat = 0;
@@ -171,10 +182,30 @@
     stations.forEach((s) => {
       s.progress = 0;
       s.done = false;
+      if (s.isMicrometer) {
+        s.value = s.id === "micrometer-1" ? 0.12 : 0.85;
+      }
     });
-    message = "Hold Click on a glowing station to calibrate. Press [SPACE] to douse the lamp if the dark stirs.";
+    activeMicrometer = stations[0];
+    draggingMicrometer = null;
+    message = "Drag micrometers or use Arrows/Q/E to dial target mm. Hold click on bridges/soundboard. [SPACE] lamp.";
     messageTimer = 7;
     gameState = STATE.PLAYING;
+  }
+
+  function adjustMicrometer(mic, delta) {
+    if (!mic || mic.done || !lampOn) return;
+    mic.value = Math.max(0, Math.min(1, mic.value + delta));
+    mic.progress = Math.max(0, 100 - Math.abs(mic.value - mic.target) * 250);
+    if (Math.random() < 0.35) playClick();
+    if (Math.abs(mic.value - mic.target) <= 0.015) {
+      mic.value = mic.target;
+      mic.progress = 100;
+      mic.done = true;
+      playPluck(mic.pitch);
+      message = `Calibrated: ${mic.name} (${mic.target.toFixed(2)} mm)`;
+      messageTimer = 3;
+    }
   }
 
   // --- Input ---
@@ -190,6 +221,11 @@
     const p = toLogicalCoords(e.clientX, e.clientY);
     pointer.x = p.x;
     pointer.y = p.y;
+    if (gameState === STATE.PLAYING && draggingMicrometer) {
+      const dx = p.x - dragLastX;
+      dragLastX = p.x;
+      adjustMicrometer(draggingMicrometer, dx * 0.0025);
+    }
   });
 
   canvas.addEventListener("pointerdown", (e) => {
@@ -202,14 +238,26 @@
     if (gameState === STATE.TITLE || gameState === STATE.GAMEOVER || gameState === STATE.VICTORY) {
       resetGame();
       playPluck(196);
+      return;
+    }
+
+    for (const s of stations) {
+      if (s.isMicrometer && Math.hypot(p.x - s.x, p.y - s.y) <= s.r + 16) {
+        activeMicrometer = s;
+        draggingMicrometer = s;
+        dragLastX = p.x;
+        break;
+      }
     }
   });
 
   window.addEventListener("pointerup", () => {
     pointer.down = false;
+    draggingMicrometer = null;
   });
 
   window.addEventListener("keydown", (e) => {
+    keysHeld.add(e.code);
     if (e.code === "Space") {
       e.preventDefault();
       ensureAudio();
@@ -222,7 +270,17 @@
       }
     } else if (e.code === "KeyM") {
       muted = !muted;
+    } else if (e.code === "Tab" && gameState === STATE.PLAYING) {
+      e.preventDefault();
+      const mics = stations.filter((s) => s.isMicrometer);
+      const idx = mics.indexOf(activeMicrometer);
+      activeMicrometer = mics[(idx + 1) % mics.length];
+      playClick();
     }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keysHeld.delete(e.code);
   });
 
   // --- Update ---
@@ -301,10 +359,20 @@
       sanity -= dt * 3.5;
     }
 
-    // Station calibration
-    if (pointer.down && lampOn) {
+    // Keyboard screw-thimble adjustment for active micrometer
+    if (activeMicrometer && !activeMicrometer.done && lampOn) {
+      let dir = 0;
+      if (keysHeld.has("ArrowRight") || keysHeld.has("ArrowUp") || keysHeld.has("KeyE")) dir += 1;
+      if (keysHeld.has("ArrowLeft") || keysHeld.has("ArrowDown") || keysHeld.has("KeyQ")) dir -= 1;
+      if (dir !== 0) {
+        adjustMicrometer(activeMicrometer, dir * dt * 0.28);
+      }
+    }
+
+    // Station calibration (non-micrometer stations)
+    if (pointer.down && lampOn && !draggingMicrometer) {
       for (const s of stations) {
-        if (s.done) continue;
+        if (s.done || s.isMicrometer) continue;
         const dist = Math.hypot(pointer.x - s.x, pointer.y - s.y);
         if (dist <= s.r + 14) {
           s.progress = Math.min(100, s.progress + dt * 34);
@@ -427,7 +495,9 @@
     ctx.fillRect(64, 452, 60, 14);
   }
 
-  function drawMicrometerRig(x, y) {
+  function drawMicrometerRig(station) {
+    const { x, y, value, target, done } = station;
+    const isSelected = activeMicrometer === station;
     ctx.save();
     ctx.translate(x, y);
     // Cast-iron base & vertical post
@@ -436,22 +506,32 @@
     ctx.fillStyle = "#383b40";
     ctx.fillRect(-5, -34, 10, 54);
     // C-frame micrometer head
-    ctx.strokeStyle = "#9da3a8";
+    ctx.strokeStyle = isSelected ? "#c9cfd4" : "#9da3a8";
     ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.arc(-8, -14, 20, Math.PI * 0.35, Math.PI * 1.65);
     ctx.stroke();
-    // Brass vernier thimble
-    ctx.fillStyle = "#b58b42";
-    ctx.fillRect(8, -20, 30, 12);
+    // Moving spindle
+    const spindleOffset = value * 10;
+    ctx.fillStyle = "#aeb4ba";
+    ctx.fillRect(-2 + spindleOffset * 0.3, -17, 12, 6);
+    // Brass vernier thimble (rotates/shifts with value)
+    ctx.fillStyle = done ? "#8eb882" : "#b58b42";
+    ctx.fillRect(8 + spindleOffset * 0.4, -20, 30, 12);
     ctx.strokeStyle = "#3a2a12";
     ctx.lineWidth = 1;
-    for (let i = 12; i < 36; i += 4) {
+    const phase = (value * 40) % 4;
+    for (let i = 10 + phase; i < 36; i += 4) {
       ctx.beginPath();
-      ctx.moveTo(i, -20);
-      ctx.lineTo(i, -8);
+      ctx.moveTo(i + spindleOffset * 0.4, -20);
+      ctx.lineTo(i + spindleOffset * 0.4, -8);
       ctx.stroke();
     }
+    // Live calibration readout
+    ctx.font = "13px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = done ? "#9fd492" : isSelected ? "#f0c87d" : "#c7b8a1";
+    ctx.fillText(`${value.toFixed(2)} / ${target.toFixed(2)} mm`, 0, -44);
     ctx.restore();
   }
 
@@ -505,8 +585,8 @@
     ctx.restore();
 
     // Two Mechanical Micrometer Rigs
-    drawMicrometerRig(215, 430);
-    drawMicrometerRig(845, 430);
+    drawMicrometerRig(stations[0]);
+    drawMicrometerRig(stations[3]);
 
     // Two Narrow Marble Bridges
     drawMarbleBridge(435, 470);
