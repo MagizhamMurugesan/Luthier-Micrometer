@@ -11,6 +11,7 @@
   // --- Audio (Procedural Web Audio API) ---
   let audioCtx = null;
   let muted = false;
+  let ambientStarted = false;
 
   function ensureAudio() {
     if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
@@ -20,6 +21,22 @@
     if (audioCtx && audioCtx.state === "suspended") {
       audioCtx.resume().catch(() => {});
     }
+    if (audioCtx && !ambientStarted) {
+      ambientStarted = true;
+      const ambOsc = audioCtx.createOscillator();
+      const ambGain = audioCtx.createGain();
+      ambOsc.type = "sine";
+      ambOsc.frequency.value = 46;
+      ambGain.gain.value = 0.018;
+      ambOsc.connect(ambGain);
+      ambGain.connect(audioCtx.destination);
+      ambOsc.start();
+    }
+  }
+
+  function playWoodCreak() {
+    if (muted || !audioCtx) return;
+    playTone(115 + Math.random() * 30, 0.45, "triangle", 0.025, 78);
   }
 
   function playTone(freq, duration, type = "sine", gainVal = 0.08, slideTo = null) {
@@ -344,12 +361,15 @@
 
     if (messageTimer > 0) messageTimer -= dt;
 
-    // Lamp flicker
+    // Lamp flicker & occasional wooden creak
     if (lampOn) {
       const baseFlicker = threatPhase === "manifest" ? 0.45 : threatPhase === "stalking" ? 0.78 : 0.94;
       lampFlicker = baseFlicker + Math.sin(elapsed * 23) * 0.04 + (Math.random() - 0.5) * 0.08;
     } else {
       lampFlicker = 0.08;
+    }
+    if (Math.random() < dt * 0.14) {
+      playWoodCreak();
     }
 
     // Threat state machine
@@ -552,6 +572,14 @@
       ctx.lineTo(x, 420);
       ctx.stroke();
     }
+
+    // Moving shadows drifting across the back timber wall
+    const shadowX = W * 0.5 + Math.sin(elapsed * 0.35) * 260;
+    const shadowGrad = ctx.createRadialGradient(shadowX, 210, 20, shadowX, 210, 240);
+    shadowGrad.addColorStop(0, "rgba(0, 0, 0, 0.38)");
+    shadowGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = shadowGrad;
+    ctx.fillRect(0, 0, W, 420);
 
     // Hanging tool rack (left & right pegboards)
     const racks = [
@@ -954,6 +982,13 @@
     drawStations();
     drawEntity();
     drawLighting();
+
+    // Occasional subtle visual glitch when threat or tension is elevated
+    if (gameState === STATE.PLAYING && (threatPhase !== "dormant" || stringTension > 60) && Math.random() < 0.06) {
+      const gy = Math.random() * H;
+      ctx.fillStyle = "rgba(215, 195, 165, 0.07)";
+      ctx.fillRect(0, gy, W, 2 + Math.random() * 4);
+    }
 
     if (gameState === STATE.PLAYING) {
       drawHUD();
