@@ -129,7 +129,11 @@
       x: 435,
       y: 470,
       r: 32,
-      marblePos: 0,
+      mx: -30,
+      my: -15.5,
+      vx: 0,
+      vy: 0,
+      fallen: false,
       progress: 0,
       done: false,
       pitch: 246.9,
@@ -165,7 +169,11 @@
       x: 1065,
       y: 470,
       r: 32,
-      marblePos: 0,
+      mx: -30,
+      my: -15.5,
+      vx: 0,
+      vy: 0,
+      fallen: false,
       progress: 0,
       done: false,
       pitch: 196,
@@ -192,7 +200,11 @@
         s.value = s.id === "micrometer-1" ? 0.12 : 0.85;
       }
       if (s.isBridge) {
-        s.marblePos = 0;
+        s.mx = -30;
+        s.my = -15.5;
+        s.vx = 0;
+        s.vy = 0;
+        s.fallen = false;
       }
     });
     activeMicrometer = stations[0];
@@ -378,6 +390,58 @@
       }
     }
 
+    // 2D Marble Physics (gravity, friction, collision)
+    for (const s of stations) {
+      if (!s.isBridge || s.done) continue;
+      const mic = stations.find((m) => m.id === s.micrometerId);
+      const diff = mic ? Math.abs(mic.value - mic.target) : 1;
+      const aligned = diff <= 0.015;
+      const tilt = aligned ? 0 : (mic ? mic.value - mic.target : 0.2) * 0.35;
+
+      // Gravity
+      s.vy += 420 * dt;
+      // Slope acceleration when misaligned
+      if (!aligned && (Math.abs(s.vx) > 1 || s.mx > -28)) {
+        s.vx += Math.sin(tilt) * 260 * dt;
+      }
+
+      s.mx += s.vx * dt;
+      s.my += s.vy * dt;
+
+      // Collision with narrow bridge top surface (-38..38, y = -9, marble r = 6.5)
+      if (!s.fallen && s.mx >= -38 && s.mx <= 38 && s.my >= -15.5 && s.my <= -6 && s.vy >= 0) {
+        s.my = -15.5;
+        s.vy = 0;
+        // Rolling friction
+        s.vx *= Math.pow(0.25, dt);
+      } else if (s.mx < -38 || s.mx > 38) {
+        s.fallen = true;
+      }
+
+      // Reset marble if it falls off the bridge
+      if (s.my > 90) {
+        s.mx = -30;
+        s.my = -15.5;
+        s.vx = 0;
+        s.vy = 0;
+        s.fallen = false;
+        s.progress = 0;
+        playClick();
+      }
+
+      if (aligned && !s.fallen) {
+        s.progress = Math.max(0, Math.min(100, ((s.mx + 30) / 60) * 100));
+        if (s.mx >= 30) {
+          s.done = true;
+          s.vx = 0;
+          s.progress = 100;
+          playPluck(s.pitch);
+          message = `Marble crossed: ${s.name}`;
+          messageTimer = 3;
+        }
+      }
+    }
+
     // Station calibration (bridges & soundboard)
     if (pointer.down && lampOn && !draggingMicrometer) {
       for (const s of stations) {
@@ -388,19 +452,15 @@
             const mic = stations.find((m) => m.id === s.micrometerId);
             const diff = mic ? Math.abs(mic.value - mic.target) : 1;
             if (diff > 0.015) {
-              message = `${s.name} is not aligned (${mic.value.toFixed(2)} / ${mic.target.toFixed(2)} mm).`;
+              // Nudge marble slightly so it slips/falls on misaligned bridge
+              s.vx = Math.max(s.vx, 28);
+              message = `${s.name} is misaligned — the marble cannot cross safely!`;
               messageTimer = 2;
               break;
             }
-            s.marblePos = Math.min(1, s.marblePos + dt * 0.45);
-            s.progress = s.marblePos * 100;
-            if (Math.random() < dt * 6) playClick();
-            if (s.marblePos >= 1) {
-              s.done = true;
-              playPluck(s.pitch);
-              message = `Marble crossed: ${s.name}`;
-              messageTimer = 3;
-            }
+            // Apply gentle rolling force across the calibrated bridge
+            s.vx = Math.min(65, s.vx + 140 * dt);
+            if (Math.random() < dt * 5) playClick();
             break;
           }
 
@@ -565,7 +625,7 @@
   }
 
   function drawMarbleBridge(station) {
-    const { x, y, micrometerId, marblePos, done } = station;
+    const { x, y, micrometerId, mx, my, done } = station;
     const mic = stations.find((m) => m.id === micrometerId);
     const diff = mic ? Math.abs(mic.value - mic.target) : 1;
 
@@ -612,11 +672,10 @@
       ctx.stroke();
     }
 
-    // Polished marble (blocked at -28 until aligned)
-    const mx = -28 + marblePos * 56;
+    // Polished marble with 2D physics position
     ctx.fillStyle = diff <= 0.015 ? "#f2ede4" : "#8b857c";
     ctx.beginPath();
-    ctx.arc(mx, 0, 6.5, 0, Math.PI * 2);
+    ctx.arc(mx, my, 6.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = "#2b2620";
     ctx.lineWidth = 1;
