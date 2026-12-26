@@ -101,6 +101,10 @@
   let gameState = STATE.TITLE;
   let currentLevel = 1; // Level 1: guided starter stage; Level 2: full workshop
   let score = 0;
+  let levelTimer = 110; // Level 2 timing constraint (seconds)
+  let hazardTimer = 15;
+  let hazardWarning = 0; // > 0 counts down 3s warning before hazard activates
+  let pendingHazard = ""; // "target_shift" | "tension_surge"
   let lastTime = 0;
   let elapsed = 0;
 
@@ -212,6 +216,10 @@
     sanity = 100;
     pressure = 18;
     stringTension = 10;
+    levelTimer = 110;
+    hazardTimer = 14;
+    hazardWarning = 0;
+    pendingHazard = "";
     threat = 0;
     threatPhase = "dormant";
     threatTimer = level === 1 ? 999 : 5 + Math.random() * 4;
@@ -453,6 +461,46 @@
     // Passive string tension decay when not actively erring
     stringTension = Math.max(0, stringTension - dt * 2.2);
 
+    // Level 2: tighter timing constraint + warned dynamic hazards
+    if (currentLevel === 2) {
+      levelTimer = Math.max(0, levelTimer - dt);
+      if (hazardWarning > 0) {
+        hazardWarning -= dt;
+        if (hazardWarning <= 0) {
+          if (pendingHazard === "target_shift") {
+            const uncalibrated = stations.filter((s) => s.isMicrometer && !s.done);
+            if (uncalibrated.length > 0) {
+              const pick = uncalibrated[Math.floor(Math.random() * uncalibrated.length)];
+              const shift = (Math.random() < 0.5 ? -1 : 1) * 0.08;
+              pick.target = Math.max(0.15, Math.min(0.85, Math.round((pick.target + shift) * 100) / 100));
+              message = `Target shifted on ${pick.name}: ${pick.target.toFixed(2)} mm`;
+              messageTimer = 3.5;
+              playPluck(146.8);
+            }
+          } else if (pendingHazard === "tension_surge") {
+            stringTension = Math.min(100, stringTension + 24);
+            message = "Dissonant tension surge! Routes may block above 80%.";
+            messageTimer = 3.5;
+            playDreadDrone();
+          }
+          pendingHazard = "";
+          hazardTimer = 16 + Math.random() * 6;
+        }
+      } else {
+        hazardTimer -= dt;
+        if (hazardTimer <= 0) {
+          pendingHazard = Math.random() < 0.5 ? "target_shift" : "tension_surge";
+          hazardWarning = 3.0;
+          message =
+            pendingHazard === "target_shift"
+              ? "WARNING: Acoustic drift detected — target shifting in 3s!"
+              : "WARNING: Dissonant surge building — string tension spiking in 3s!";
+          messageTimer = 3.0;
+          playClick();
+        }
+      }
+    }
+
     // 2D Marble Physics (gravity, friction, collision)
     for (const s of stations) {
       if (!s.isBridge || s.done) continue;
@@ -551,7 +599,7 @@
     }
 
     // Win / Lose checks
-    if (sanity <= 0 || pressure >= 100) {
+    if (sanity <= 0 || pressure >= 100 || (currentLevel === 2 && levelTimer <= 0)) {
       sanity = Math.max(0, sanity);
       pressure = Math.min(100, pressure);
       gameState = STATE.GAMEOVER;
@@ -1003,6 +1051,8 @@
     if (currentLevel === 2) {
       const m1 = stations[0];
       const m2 = stations[3];
+      ctx.fillStyle = levelTimer <= 20 ? "#e06c65" : "#d8ccb8";
+      ctx.fillText(`Time Left: ${Math.ceil(levelTimer)}s`, W - 150, 60);
       ctx.fillStyle = m1.done ? "#8eb882" : "#c7b8a1";
       ctx.fillText(`Left Target: ${m1.value.toFixed(2)} / ${m1.target.toFixed(2)} mm`, 28, 132);
       ctx.fillStyle = m2.done ? "#8eb882" : "#c7b8a1";
@@ -1101,10 +1151,16 @@
       ctx.restore();
     } else if (gameState === STATE.GAMEOVER) {
       drawOverlay(
-        pressure >= 100 ? "CRITICAL REDLINE" : "THE STRINGS SNAPPED",
+        pressure >= 100
+          ? "CRITICAL REDLINE"
+          : currentLevel === 2 && levelTimer <= 0
+            ? "MIDNIGHT STRUCK"
+            : "THE STRINGS SNAPPED",
         pressure >= 100
           ? "Workshop pressure ruptured the acoustic rig."
-          : "Something in the rafters claimed your composure.",
+          : currentLevel === 2 && levelTimer <= 0
+            ? "You ran out of time before completing the calibration."
+            : "Something in the rafters claimed your composure.",
         "Click or press [SPACE] to try again"
       );
     } else if (gameState === STATE.VICTORY) {
