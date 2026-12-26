@@ -604,13 +604,16 @@
       pressure = Math.min(100, pressure);
       gameState = STATE.GAMEOVER;
       playDreadDrone();
-    } else if (stations.every((s) => s.done)) {
+    } else if (
+      (currentLevel === 1 && stations.every((s) => s.done)) ||
+      (currentLevel === 2 && stations.filter((s) => s.isBridge).every((s) => s.done))
+    ) {
       if (currentLevel === 1) {
         score += Math.round(sanity * 5 + (100 - pressure) * 3 + (100 - stringTension) * 2);
         playPluck(329.6);
         gameState = STATE.LEVEL_COMPLETE;
       } else {
-        score += Math.round(sanity * 8 + (100 - pressure) * 4 + (100 - stringTension) * 3);
+        score += Math.round(sanity * 8 + (100 - pressure) * 4 + (100 - stringTension) * 3 + levelTimer * 5);
         gameState = STATE.VICTORY;
         playPluck(329.6);
       }
