@@ -124,9 +124,12 @@
     {
       id: "bridge-left",
       name: "Narrow Marble Bridge (West)",
+      isBridge: true,
+      micrometerId: "micrometer-1",
       x: 435,
       y: 470,
       r: 32,
+      marblePos: 0,
       progress: 0,
       done: false,
       pitch: 246.9,
@@ -157,9 +160,12 @@
     {
       id: "bridge-right",
       name: "Narrow Marble Bridge (East)",
+      isBridge: true,
+      micrometerId: "micrometer-2",
       x: 1065,
       y: 470,
       r: 32,
+      marblePos: 0,
       progress: 0,
       done: false,
       pitch: 196,
@@ -184,6 +190,9 @@
       s.done = false;
       if (s.isMicrometer) {
         s.value = s.id === "micrometer-1" ? 0.12 : 0.85;
+      }
+      if (s.isBridge) {
+        s.marblePos = 0;
       }
     });
     activeMicrometer = stations[0];
@@ -369,12 +378,32 @@
       }
     }
 
-    // Station calibration (non-micrometer stations)
+    // Station calibration (bridges & soundboard)
     if (pointer.down && lampOn && !draggingMicrometer) {
       for (const s of stations) {
         if (s.done || s.isMicrometer) continue;
         const dist = Math.hypot(pointer.x - s.x, pointer.y - s.y);
         if (dist <= s.r + 14) {
+          if (s.isBridge) {
+            const mic = stations.find((m) => m.id === s.micrometerId);
+            const diff = mic ? Math.abs(mic.value - mic.target) : 1;
+            if (diff > 0.015) {
+              message = `${s.name} is not aligned (${mic.value.toFixed(2)} / ${mic.target.toFixed(2)} mm).`;
+              messageTimer = 2;
+              break;
+            }
+            s.marblePos = Math.min(1, s.marblePos + dt * 0.45);
+            s.progress = s.marblePos * 100;
+            if (Math.random() < dt * 6) playClick();
+            if (s.marblePos >= 1) {
+              s.done = true;
+              playPluck(s.pitch);
+              message = `Marble crossed: ${s.name}`;
+              messageTimer = 3;
+            }
+            break;
+          }
+
           s.progress = Math.min(100, s.progress + dt * 34);
           if (Math.random() < dt * 7) playClick();
           if (s.progress >= 100) {
@@ -535,12 +564,35 @@
     ctx.restore();
   }
 
-  function drawMarbleBridge(x, y) {
+  function drawMarbleBridge(station) {
+    const { x, y, micrometerId, marblePos, done } = station;
+    const mic = stations.find((m) => m.id === micrometerId);
+    const diff = mic ? Math.abs(mic.value - mic.target) : 1;
+
+    let statusColor = "#d9534f"; // incorrectly calibrated
+    let statusLabel = "MISALIGNED";
+    let tilt = (mic ? mic.value - mic.target : 0.2) * 0.35;
+
+    if (diff <= 0.015) {
+      statusColor = "#8eb882"; // correctly aligned
+      statusLabel = done ? "CROSSED" : "ALIGNED";
+      tilt = 0;
+    } else if (diff <= 0.12) {
+      statusColor = "#e8b468"; // nearly calibrated
+      statusLabel = "NEARLY ALIGNED";
+    }
+
     ctx.save();
     ctx.translate(x, y);
+    ctx.rotate(tilt);
+
     // Narrow veined marble bridge block
     ctx.fillStyle = "#cfc9be";
     ctx.fillRect(-38, -9, 76, 18);
+    ctx.strokeStyle = statusColor;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-38, -9, 76, 18);
+
     ctx.strokeStyle = "#7b756c";
     ctx.lineWidth = 1.2;
     ctx.beginPath();
@@ -549,6 +601,7 @@
     ctx.moveTo(6, -7);
     ctx.lineTo(28, 4);
     ctx.stroke();
+
     // Tensioned strings across the narrow bridge
     ctx.strokeStyle = "#d9cfbd";
     ctx.lineWidth = 1;
@@ -558,6 +611,25 @@
       ctx.lineTo(i, 28);
       ctx.stroke();
     }
+
+    // Polished marble (blocked at -28 until aligned)
+    const mx = -28 + marblePos * 56;
+    ctx.fillStyle = diff <= 0.015 ? "#f2ede4" : "#8b857c";
+    ctx.beginPath();
+    ctx.arc(mx, 0, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#2b2620";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.restore();
+
+    // Status label
+    ctx.save();
+    ctx.font = "12px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = statusColor;
+    ctx.fillText(statusLabel, x, y - 36);
     ctx.restore();
   }
 
@@ -589,8 +661,8 @@
     drawMicrometerRig(stations[3]);
 
     // Two Narrow Marble Bridges
-    drawMarbleBridge(435, 470);
-    drawMarbleBridge(1065, 470);
+    drawMarbleBridge(stations[1]);
+    drawMarbleBridge(stations[4]);
   }
 
   function drawStations() {
