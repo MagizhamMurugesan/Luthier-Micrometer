@@ -89,6 +89,7 @@
   let lampOn = true;
   let lampFlicker = 1;
   let sanity = 100;
+  let pressure = 18; // 0..100 central mechanical pressure gauge
   let threat = 0; // 0..100
   let threatPhase = "dormant"; // dormant | stalking | manifest
   let threatTimer = 6;
@@ -187,6 +188,7 @@
 
   function resetGame() {
     sanity = 100;
+    pressure = 18;
     threat = 0;
     threatPhase = "dormant";
     threatTimer = 5 + Math.random() * 4;
@@ -216,8 +218,15 @@
 
   function adjustMicrometer(mic, delta) {
     if (!mic || mic.done || !lampOn) return;
+    const prevDiff = Math.abs(mic.value - mic.target);
     mic.value = Math.max(0, Math.min(1, mic.value + delta));
-    mic.progress = Math.max(0, 100 - Math.abs(mic.value - mic.target) * 250);
+    const newDiff = Math.abs(mic.value - mic.target);
+    if (newDiff < prevDiff) {
+      pressure = Math.max(0, pressure - Math.abs(delta) * 18);
+    } else if (newDiff > prevDiff) {
+      pressure = Math.min(100, pressure + Math.abs(delta) * 32);
+    }
+    mic.progress = Math.max(0, 100 - newDiff * 250);
     if (Math.random() < 0.35) playClick();
     if (Math.abs(mic.value - mic.target) <= 0.015) {
       mic.value = mic.target;
@@ -454,17 +463,20 @@
             if (diff > 0.015) {
               // Nudge marble slightly so it slips/falls on misaligned bridge
               s.vx = Math.max(s.vx, 28);
-              message = `${s.name} is misaligned — the marble cannot cross safely!`;
+              pressure = Math.min(100, pressure + 22 * dt);
+              message = `${s.name} is misaligned — pressure rising!`;
               messageTimer = 2;
               break;
             }
             // Apply gentle rolling force across the calibrated bridge
             s.vx = Math.min(65, s.vx + 140 * dt);
+            pressure = Math.max(0, pressure - 8 * dt);
             if (Math.random() < dt * 5) playClick();
             break;
           }
 
           s.progress = Math.min(100, s.progress + dt * 34);
+          pressure = Math.max(0, pressure - 6 * dt);
           if (Math.random() < dt * 7) playClick();
           if (s.progress >= 100) {
             s.done = true;
@@ -478,8 +490,9 @@
     }
 
     // Win / Lose checks
-    if (sanity <= 0) {
-      sanity = 0;
+    if (sanity <= 0 || pressure >= 100) {
+      sanity = Math.max(0, sanity);
+      pressure = Math.min(100, pressure);
       gameState = STATE.GAMEOVER;
       playDreadDrone();
     } else if (stations.every((s) => s.done)) {
@@ -722,6 +735,63 @@
     // Two Narrow Marble Bridges
     drawMarbleBridge(stations[1]);
     drawMarbleBridge(stations[4]);
+
+    // Central Mechanical Pressure Gauge
+    drawPressureGauge(W / 2, 145);
+  }
+
+  function drawPressureGauge(gx, gy) {
+    const r = 52;
+    const startA = Math.PI * 0.75;
+    const endA = Math.PI * 2.25;
+    const span = endA - startA;
+
+    ctx.save();
+    ctx.translate(gx, gy);
+
+    // Brass bezel & dark dial face
+    ctx.fillStyle = "#161210";
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#8c6b32";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    // Green, Yellow, Red zones
+    const zones = [
+      { from: 0, to: 0.45, color: "#5c9e58" },
+      { from: 0.45, to: 0.75, color: "#d9a441" },
+      { from: 0.75, to: 1, color: "#c9423a" },
+    ];
+    for (const z of zones) {
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 8, startA + span * z.from, startA + span * z.to);
+      ctx.strokeStyle = z.color;
+      ctx.lineWidth = 7;
+      ctx.stroke();
+    }
+
+    // Needle with subtle jitter in redline
+    const jitter = pressure > 75 ? (Math.random() - 0.5) * 0.06 : 0;
+    const needleA = startA + span * (pressure / 100) + jitter;
+    ctx.strokeStyle = "#e6d8c3";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(needleA) * (r - 12), Math.sin(needleA) * (r - 12));
+    ctx.stroke();
+
+    ctx.fillStyle = "#b58b42";
+    ctx.beginPath();
+    ctx.arc(0, 0, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.font = "11px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = pressure >= 75 ? "#e06c65" : "#c7b8a1";
+    ctx.fillText(`PRESSURE ${Math.round(pressure)}%`, 0, r + 20);
+    ctx.restore();
   }
 
   function drawStations() {
@@ -869,8 +939,10 @@
       );
     } else if (gameState === STATE.GAMEOVER) {
       drawOverlay(
-        "THE STRINGS SNAPPED",
-        "Something in the rafters claimed your composure.",
+        pressure >= 100 ? "CRITICAL REDLINE" : "THE STRINGS SNAPPED",
+        pressure >= 100
+          ? "Workshop pressure ruptured the acoustic rig."
+          : "Something in the rafters claimed your composure.",
         "Click or press [SPACE] to try again"
       );
     } else if (gameState === STATE.VICTORY) {
