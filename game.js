@@ -106,12 +106,12 @@
     a: 0.15 + Math.random() * 0.35,
   }));
 
-  // Interactive calibration stations across the single-screen workshop
+  // Interactive calibration stations across the two-bench single-screen workshop
   const stations = [
     {
       id: "micrometer-1",
-      name: "Fret Micrometer (0.04mm)",
-      x: 245,
+      name: "Left Mechanical Micrometer Rig",
+      x: 215,
       y: 430,
       r: 34,
       progress: 0,
@@ -119,41 +119,41 @@
       pitch: 220,
     },
     {
-      id: "soundboard",
-      name: "Spruce Soundboard Bracing",
-      x: 610,
-      y: 435,
-      r: 44,
-      progress: 0,
-      done: false,
-      pitch: 164.8,
-    },
-    {
       id: "bridge-left",
-      name: "Narrow Ebony Bridge",
-      x: 475,
-      y: 490,
-      r: 30,
+      name: "Narrow Marble Bridge (West)",
+      x: 435,
+      y: 470,
+      r: 32,
       progress: 0,
       done: false,
       pitch: 246.9,
     },
     {
+      id: "soundboard",
+      name: "Spruce Soundboard & Bracing",
+      x: 640,
+      y: 355,
+      r: 42,
+      progress: 0,
+      done: false,
+      pitch: 164.8,
+    },
+    {
       id: "micrometer-2",
-      name: "Nut & Fretwire Gauge",
-      x: 840,
-      y: 420,
-      r: 32,
+      name: "Right Mechanical Micrometer Rig",
+      x: 845,
+      y: 430,
+      r: 34,
       progress: 0,
       done: false,
       pitch: 293.7,
     },
     {
       id: "bridge-right",
-      name: "Tailpiece & Saddle Slot",
-      x: 1035,
+      name: "Narrow Marble Bridge (East)",
+      x: 1065,
       y: 470,
-      r: 34,
+      r: 32,
       progress: 0,
       done: false,
       pitch: 196,
@@ -332,155 +332,185 @@
   }
 
   // --- Drawing Helpers ---
+  function drawWoodTexture(x, y, w, h, baseTop, baseBottom, grainCount) {
+    const grad = ctx.createLinearGradient(x, y, x, y + h);
+    grad.addColorStop(0, baseTop);
+    grad.addColorStop(1, baseBottom);
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, y, w, h);
+
+    ctx.strokeStyle = "rgba(12, 6, 3, 0.38)";
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i < grainCount; i++) {
+      const gy = y + ((i + 0.5) * h) / grainCount;
+      ctx.beginPath();
+      ctx.moveTo(x, gy);
+      ctx.bezierCurveTo(x + w * 0.33, gy + 5, x + w * 0.66, gy - 5, x + w, gy + 1);
+      ctx.stroke();
+    }
+  }
+
   function drawWorkshopBackground() {
     // Dark timber wall
     const wallGrad = ctx.createLinearGradient(0, 0, 0, H);
-    wallGrad.addColorStop(0, "#090707");
-    wallGrad.addColorStop(0.55, "#15100d");
-    wallGrad.addColorStop(1, "#0b0807");
+    wallGrad.addColorStop(0, "#080606");
+    wallGrad.addColorStop(0.6, "#16100d");
+    wallGrad.addColorStop(1, "#0a0706");
     ctx.fillStyle = wallGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // Vertical wall planks
-    ctx.strokeStyle = "rgba(0, 0, 0, 0.45)";
+    // Vertical wall planks & subtle knots
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.5)";
     ctx.lineWidth = 2;
-    for (let x = 80; x < W; x += 96) {
+    for (let x = 64; x < W; x += 88) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, 420);
       ctx.stroke();
     }
 
-    // Hanging acoustic silhouettes / pegboard tools on back wall
-    ctx.fillStyle = "#100c0a";
-    ctx.fillRect(140, 120, 220, 150);
-    ctx.strokeStyle = "#241b16";
-    ctx.strokeRect(140, 120, 220, 150);
+    // Hanging tool rack (left & right pegboards)
+    const racks = [
+      { x: 110, y: 115, w: 230, h: 145 },
+      { x: 940, y: 115, w: 230, h: 145 },
+    ];
+    for (const rack of racks) {
+      ctx.fillStyle = "#120d0a";
+      ctx.fillRect(rack.x, rack.y, rack.w, rack.h);
+      ctx.strokeStyle = "#2b1f18";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(rack.x, rack.y, rack.w, rack.h);
 
-    // Hanging saws & chisels
-    ctx.strokeStyle = "#3a322c";
-    ctx.lineWidth = 3;
-    for (let i = 0; i < 5; i++) {
-      const tx = 170 + i * 40;
-      ctx.beginPath();
-      ctx.moveTo(tx, 145);
-      ctx.lineTo(tx, 215 + (i % 2) * 18);
-      ctx.stroke();
+      // Hanging saws, chisels, calipers, tuning forks
+      for (let i = 0; i < 5; i++) {
+        const tx = rack.x + 30 + i * 42;
+        ctx.strokeStyle = "#48423c";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(tx, rack.y + 22);
+        ctx.lineTo(tx, rack.y + 92 + (i % 2) * 20);
+        ctx.stroke();
+
+        // Wooden handles
+        ctx.fillStyle = "#4e301d";
+        ctx.fillRect(tx - 4, rack.y + 16, 8, 16);
+      }
     }
 
-    // Wooden workbench (foreground)
-    const benchGrad = ctx.createLinearGradient(0, 390, 0, H);
-    benchGrad.addColorStop(0, "#3a2618");
-    benchGrad.addColorStop(0.18, "#2c1c11");
-    benchGrad.addColorStop(1, "#120b07");
-    ctx.fillStyle = benchGrad;
-    ctx.fillRect(0, 390, W, H - 390);
+    // Center acoustic soundboard mounting frame on back wall
+    ctx.fillStyle = "#1b130e";
+    ctx.fillRect(500, 260, 280, 180);
+    ctx.strokeStyle = "#36251a";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(500, 260, 280, 180);
 
-    // Benchtop edge highlight
-    ctx.fillStyle = "#4d3320";
-    ctx.fillRect(0, 390, W, 8);
-
-    // Wood grain lines
-    ctx.strokeStyle = "rgba(15, 8, 4, 0.45)";
-    ctx.lineWidth = 1.5;
-    for (let y = 415; y < H; y += 26) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.bezierCurveTo(W * 0.3, y + 6, W * 0.7, y - 5, W, y + 2);
-      ctx.stroke();
+    // Two wooden workbenches (West & East)
+    const benches = [
+      { x: 60, y: 405, w: 490, h: 255 },
+      { x: 730, y: 405, w: 490, h: 255 },
+    ];
+    for (const b of benches) {
+      drawWoodTexture(b.x, b.y, b.w, b.h, "#3d2718", "#160d08", 9);
+      // Benchtop bevel
+      ctx.fillStyle = "#563823";
+      ctx.fillRect(b.x, b.y, b.w, 8);
+      // Bench legs
+      ctx.fillStyle = "#1b110b";
+      ctx.fillRect(b.x + 22, b.y + b.h - 20, 28, 75);
+      ctx.fillRect(b.x + b.w - 50, b.y + b.h - 20, 28, 75);
     }
 
-    // Bench vise on left
-    ctx.fillStyle = "#2a2b2e";
-    ctx.fillRect(75, 455, 58, 70);
-    ctx.fillStyle = "#45484d";
-    ctx.fillRect(65, 445, 78, 16);
+    // Bench vises
+    ctx.fillStyle = "#2b2d30";
+    ctx.fillRect(72, 460, 44, 62);
+    ctx.fillStyle = "#46494e";
+    ctx.fillRect(64, 452, 60, 14);
+  }
+
+  function drawMicrometerRig(x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+    // Cast-iron base & vertical post
+    ctx.fillStyle = "#232528";
+    ctx.fillRect(-34, 18, 68, 12);
+    ctx.fillStyle = "#383b40";
+    ctx.fillRect(-5, -34, 10, 54);
+    // C-frame micrometer head
+    ctx.strokeStyle = "#9da3a8";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(-8, -14, 20, Math.PI * 0.35, Math.PI * 1.65);
+    ctx.stroke();
+    // Brass vernier thimble
+    ctx.fillStyle = "#b58b42";
+    ctx.fillRect(8, -20, 30, 12);
+    ctx.strokeStyle = "#3a2a12";
+    ctx.lineWidth = 1;
+    for (let i = 12; i < 36; i += 4) {
+      ctx.beginPath();
+      ctx.moveTo(i, -20);
+      ctx.lineTo(i, -8);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawMarbleBridge(x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+    // Narrow veined marble bridge block
+    ctx.fillStyle = "#cfc9be";
+    ctx.fillRect(-38, -9, 76, 18);
+    ctx.strokeStyle = "#7b756c";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-30, -5);
+    ctx.lineTo(-8, 6);
+    ctx.moveTo(6, -7);
+    ctx.lineTo(28, 4);
+    ctx.stroke();
+    // Tensioned strings across the narrow bridge
+    ctx.strokeStyle = "#d9cfbd";
+    ctx.lineWidth = 1;
+    for (let i = -24; i <= 24; i += 12) {
+      ctx.beginPath();
+      ctx.moveTo(i, -28);
+      ctx.lineTo(i, 28);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   function drawEquipment() {
-    // 1. Acoustic Soundboard (center)
+    // Center Acoustic Soundboard
     ctx.save();
-    ctx.translate(610, 445);
+    ctx.translate(640, 355);
     ctx.fillStyle = "#8a5a32";
     ctx.strokeStyle = "#2a170b";
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.ellipse(-65, 0, 82, 58, 0, 0, Math.PI * 2);
-    ctx.ellipse(55, 0, 96, 68, 0, 0, Math.PI * 2);
+    ctx.ellipse(-52, 0, 68, 48, 0, 0, Math.PI * 2);
+    ctx.ellipse(46, 0, 80, 56, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
     // Soundhole
     ctx.fillStyle = "#0b0705";
     ctx.beginPath();
-    ctx.arc(-15, 0, 26, 0, Math.PI * 2);
+    ctx.arc(-10, 0, 22, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = "#c99e67";
     ctx.lineWidth = 2;
     ctx.stroke();
-
-    // Narrow bridge on soundboard
-    ctx.fillStyle = "#1b120e";
-    ctx.fillRect(58, -28, 14, 56);
     ctx.restore();
 
-    // 2. Fret Micrometer (left)
-    ctx.save();
-    ctx.translate(245, 430);
-    ctx.strokeStyle = "#9da3a8";
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.arc(-10, 0, 24, Math.PI * 0.35, Math.PI * 1.65);
-    ctx.stroke();
-    // Brass thimble
-    ctx.fillStyle = "#b58b42";
-    ctx.fillRect(10, -7, 34, 14);
-    ctx.strokeStyle = "#3a2a12";
-    ctx.lineWidth = 1;
-    for (let i = 14; i < 42; i += 4) {
-      ctx.beginPath();
-      ctx.moveTo(i, -7);
-      ctx.lineTo(i, 7);
-      ctx.stroke();
-    }
-    ctx.restore();
+    // Two Mechanical Micrometer Rigs
+    drawMicrometerRig(215, 430);
+    drawMicrometerRig(845, 430);
 
-    // 3. Narrow Ebony Bridge & Strings (left-center)
-    ctx.save();
-    ctx.translate(475, 490);
-    ctx.fillStyle = "#16110e";
-    ctx.fillRect(-32, -8, 64, 16);
-    ctx.strokeStyle = "#c5b9a5";
-    ctx.lineWidth = 1;
-    for (let i = -22; i <= 22; i += 9) {
-      ctx.beginPath();
-      ctx.moveTo(i, -26);
-      ctx.lineTo(i, 26);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // 4. Nut & Fretwire Gauge (right-center)
-    ctx.save();
-    ctx.translate(840, 420);
-    ctx.fillStyle = "#7a8086";
-    ctx.fillRect(-28, -6, 56, 12);
-    ctx.fillStyle = "#d1c5b2";
-    ctx.fillRect(-24, -14, 48, 5);
-    ctx.restore();
-
-    // 5. Tailpiece & Saddle Slot (right)
-    ctx.save();
-    ctx.translate(1035, 470);
-    ctx.fillStyle = "#1d1511";
-    ctx.beginPath();
-    ctx.moveTo(-26, -12);
-    ctx.lineTo(26, -6);
-    ctx.lineTo(26, 6);
-    ctx.lineTo(-26, 12);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
+    // Two Narrow Marble Bridges
+    drawMarbleBridge(435, 470);
+    drawMarbleBridge(1065, 470);
   }
 
   function drawStations() {
