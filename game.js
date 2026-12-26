@@ -1000,6 +1000,14 @@
     ctx.fillText(`String Tension: ${Math.round(stringTension)}%`, 28, 84);
     ctx.fillStyle = "#d8ccb8";
     ctx.fillText(`Lamp: ${lampOn ? "ON" : "DOUSED"} [SPACE]`, 28, 108);
+    if (currentLevel === 2) {
+      const m1 = stations[0];
+      const m2 = stations[3];
+      ctx.fillStyle = m1.done ? "#8eb882" : "#c7b8a1";
+      ctx.fillText(`Left Target: ${m1.value.toFixed(2)} / ${m1.target.toFixed(2)} mm`, 28, 132);
+      ctx.fillStyle = m2.done ? "#8eb882" : "#c7b8a1";
+      ctx.fillText(`Right Target: ${m2.value.toFixed(2)} / ${m2.target.toFixed(2)} mm`, 28, 156);
+    }
     ctx.fillText(`Audio: ${muted ? "MUTED" : "ON"} [M]`, W - 150, 36);
 
     if (currentLevel === 1) {
