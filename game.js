@@ -93,12 +93,14 @@
   const STATE = {
     TITLE: "title",
     PLAYING: "playing",
+    LEVEL_COMPLETE: "level_complete",
     GAMEOVER: "gameover",
     VICTORY: "victory",
   };
 
   let gameState = STATE.TITLE;
   let currentLevel = 1; // Level 1: guided starter stage; Level 2: full workshop
+  let score = 0;
   let lastTime = 0;
   let elapsed = 0;
 
@@ -243,6 +245,7 @@
   }
 
   function resetGame() {
+    score = 0;
     startLevel(1);
   }
 
@@ -303,6 +306,16 @@
       return;
     }
 
+    if (gameState === STATE.LEVEL_COMPLETE) {
+      const btnX = W / 2 - 120;
+      const btnY = H / 2 + 56;
+      if (p.x >= btnX && p.x <= btnX + 240 && p.y >= btnY && p.y <= btnY + 46) {
+        playPluck(261.6);
+        startLevel(2);
+      }
+      return;
+    }
+
     for (const s of stations) {
       if (s.isMicrometer && Math.hypot(p.x - s.x, p.y - s.y) <= s.r + 16) {
         activeMicrometer = s;
@@ -326,6 +339,9 @@
       if (gameState === STATE.PLAYING) {
         lampOn = !lampOn;
         playClick();
+      } else if (gameState === STATE.LEVEL_COMPLETE) {
+        playPluck(261.6);
+        startLevel(2);
       } else {
         resetGame();
         playPluck(196);
@@ -542,9 +558,11 @@
       playDreadDrone();
     } else if (stations.every((s) => s.done)) {
       if (currentLevel === 1) {
+        score += Math.round(sanity * 5 + (100 - pressure) * 3 + (100 - stringTension) * 2);
         playPluck(329.6);
-        startLevel(2);
+        gameState = STATE.LEVEL_COMPLETE;
       } else {
+        score += Math.round(sanity * 8 + (100 - pressure) * 4 + (100 - stringTension) * 3);
         gameState = STATE.VICTORY;
         playPluck(329.6);
       }
@@ -1027,6 +1045,26 @@
         "Calibrate the fret micrometers, soundboard, and narrow bridges before midnight.",
         "Click or press [SPACE] to enter the workshop"
       );
+    } else if (gameState === STATE.LEVEL_COMPLETE) {
+      drawOverlay(
+        "LEVEL 1 COMPLETE",
+        `The marble crossed the calibrated bridge safely.   Score: ${score}`,
+        ""
+      );
+      // Continue button
+      const btnX = W / 2 - 120;
+      const btnY = H / 2 + 56;
+      ctx.save();
+      ctx.fillStyle = "#8c6b32";
+      ctx.fillRect(btnX, btnY, 240, 46);
+      ctx.strokeStyle = "#e6d5bc";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(btnX, btnY, 240, 46);
+      ctx.font = "bold 18px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#120d0a";
+      ctx.fillText("Continue to Level 2", W / 2, btnY + 29);
+      ctx.restore();
     } else if (gameState === STATE.GAMEOVER) {
       drawOverlay(
         pressure >= 100 ? "CRITICAL REDLINE" : "THE STRINGS SNAPPED",
@@ -1038,7 +1076,7 @@
     } else if (gameState === STATE.VICTORY) {
       drawOverlay(
         "CALIBRATION COMPLETE",
-        "Every fret and bridge rings true. The workshop falls silent.",
+        `Every fret and bridge rings true.   Final Score: ${score}`,
         "Click or press [SPACE] to play again"
       );
     }
