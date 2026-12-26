@@ -39,6 +39,19 @@
     playTone(115 + Math.random() * 30, 0.45, "triangle", 0.025, 78);
   }
 
+  function playWarningAlarm() {
+    if (muted || !audioCtx) return;
+    playTone(340, 0.18, "sawtooth", 0.035, 290);
+    setTimeout(() => playTone(340, 0.18, "sawtooth", 0.035, 290), 210);
+  }
+
+  function playCompletionChord() {
+    if (muted || !audioCtx) return;
+    playPluck(220);
+    setTimeout(() => playPluck(277.2), 90);
+    setTimeout(() => playPluck(329.6), 180);
+  }
+
   function playTone(freq, duration, type = "sine", gainVal = 0.08, slideTo = null) {
     if (muted || !audioCtx) return;
     const now = audioCtx.currentTime;
@@ -111,6 +124,7 @@
   // Player / cursor in logical coordinates
   const pointer = { x: W * 0.5, y: H * 0.5, down: false, speed: 0, lastX: W * 0.5, lastY: H * 0.5 };
   let lampOn = true;
+  let lampIntensity = 1;
   let lampFlicker = 1;
   let sanity = 100;
   let pressure = 18; // 0..100 central mechanical pressure gauge
@@ -131,6 +145,24 @@
     vy: -4 - Math.random() * 8,
     a: 0.15 + Math.random() * 0.35,
   }));
+
+  // Lightweight particle bursts for calibration & marble completion
+  const particles = [];
+  function spawnParticles(x, y, color = "#e8b468", count = 14) {
+    for (let i = 0; i < count && particles.length < 60; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 25 + Math.random() * 75;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 20,
+        life: 0.5 + Math.random() * 0.4,
+        maxLife: 0.9,
+        color,
+      });
+    }
+  }
 
   // Interactive calibration stations across the two-bench single-screen workshop
   const stations = [
@@ -276,6 +308,7 @@
       mic.progress = 100;
       mic.done = true;
       playPluck(mic.pitch);
+      spawnParticles(mic.x, mic.y - 16, "#8eb882", 16);
       message = `Calibrated: ${mic.name} (${mic.target.toFixed(2)} mm)`;
       messageTimer = 3;
     }
@@ -396,12 +429,24 @@
 
     if (messageTimer > 0) messageTimer -= dt;
 
-    // Lamp flicker & occasional wooden creak
+    // Smooth lighting transition & flicker
+    const targetIntensity = lampOn ? 1 : 0.08;
+    lampIntensity += (targetIntensity - lampIntensity) * Math.min(1, dt * 8);
     if (lampOn) {
       const baseFlicker = threatPhase === "manifest" ? 0.45 : threatPhase === "stalking" ? 0.78 : 0.94;
-      lampFlicker = baseFlicker + Math.sin(elapsed * 23) * 0.04 + (Math.random() - 0.5) * 0.08;
+      lampFlicker = (baseFlicker + Math.sin(elapsed * 23) * 0.04 + (Math.random() - 0.5) * 0.08) * lampIntensity;
     } else {
-      lampFlicker = 0.08;
+      lampFlicker = lampIntensity;
+    }
+
+    // Update particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vy += 120 * dt;
+      pt.life -= dt;
+      if (pt.life <= 0) particles.splice(i, 1);
     }
     if (Math.random() < dt * 0.14) {
       playWoodCreak();
@@ -496,7 +541,7 @@
               ? "WARNING: Acoustic drift detected — target shifting in 3s!"
               : "WARNING: Dissonant surge building — string tension spiking in 3s!";
           messageTimer = 3.0;
-          playClick();
+          playWarningAlarm();
         }
       }
     }
@@ -610,12 +655,12 @@
     ) {
       if (currentLevel === 1) {
         score += Math.round(sanity * 5 + (100 - pressure) * 3 + (100 - stringTension) * 2);
-        playPluck(329.6);
+        playCompletionChord();
         gameState = STATE.LEVEL_COMPLETE;
       } else {
         score += Math.round(sanity * 8 + (100 - pressure) * 4 + (100 - stringTension) * 3 + levelTimer * 5);
         gameState = STATE.VICTORY;
-        playPluck(329.6);
+        playCompletionChord();
       }
     }
   }
@@ -1141,6 +1186,17 @@
     drawWorkshopBackground();
     drawEquipment();
     drawStations();
+
+    // Render particles
+    for (const pt of particles) {
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
     drawEntity();
     drawLighting();
 
