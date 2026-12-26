@@ -341,10 +341,45 @@
     pointer.y = p.y;
     pointer.down = true;
 
-    if (gameState === STATE.TITLE || gameState === STATE.GAMEOVER || gameState === STATE.VICTORY) {
+    if (gameState === STATE.TITLE) {
       resetGame();
       playPluck(196);
       return;
+    }
+
+    if (gameState === STATE.GAMEOVER || gameState === STATE.VICTORY) {
+      const rBtnX = W / 2 - 190;
+      const mBtnX = W / 2 + 20;
+      const btnY = H / 2 + 56;
+      if (p.y >= btnY && p.y <= btnY + 44) {
+        if (p.x >= rBtnX && p.x <= rBtnX + 170) {
+          playPluck(196);
+          startLevel(currentLevel);
+          return;
+        }
+        if (p.x >= mBtnX && p.x <= mBtnX + 170) {
+          playClick();
+          gameState = STATE.TITLE;
+          return;
+        }
+      }
+      return;
+    }
+
+    if (gameState === STATE.PLAYING) {
+      // In-game Restart & Main Menu buttons (bottom-right)
+      if (p.y >= H - 44 && p.y <= H - 16) {
+        if (p.x >= W - 220 && p.x <= W - 124) {
+          playClick();
+          startLevel(currentLevel);
+          return;
+        }
+        if (p.x >= W - 114 && p.x <= W - 18) {
+          playClick();
+          gameState = STATE.TITLE;
+          return;
+        }
+      }
     }
 
     if (gameState === STATE.LEVEL_COMPLETE) {
@@ -389,6 +424,12 @@
       }
     } else if (e.code === "KeyM") {
       muted = !muted;
+    } else if (e.code === "KeyR" && (gameState === STATE.PLAYING || gameState === STATE.GAMEOVER || gameState === STATE.VICTORY)) {
+      playClick();
+      startLevel(currentLevel);
+    } else if (e.code === "Escape" && gameState !== STATE.TITLE) {
+      playClick();
+      gameState = STATE.TITLE;
     } else if (e.code === "Tab" && gameState === STATE.PLAYING) {
       e.preventDefault();
       const mics = stations.filter((s) => s.isMicrometer);
@@ -1152,6 +1193,23 @@
       ctx.fillStyle = threatPhase === "manifest" || hazardWarning > 0 ? "#e07a5f" : "#e6d8c3";
       ctx.fillText(message, W / 2, H - 28);
     }
+
+    // In-game Restart & Main Menu buttons (bottom-right)
+    const btns = [
+      { x: W - 220, label: "[R] Restart" },
+      { x: W - 114, label: "[Esc] Menu" },
+    ];
+    for (const b of btns) {
+      ctx.fillStyle = "rgba(28, 22, 18, 0.85)";
+      ctx.fillRect(b.x, H - 44, 96, 28);
+      ctx.strokeStyle = "#8c6b32";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(b.x, H - 44, 96, 28);
+      ctx.font = "13px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#e6d5bc";
+      ctx.fillText(b.label, b.x + 48, H - 25);
+    }
     ctx.restore();
   }
 
@@ -1247,16 +1305,38 @@
           : currentLevel === 2 && levelTimer <= 0
             ? "You ran out of time before completing the calibration."
             : "Something in the rafters claimed your composure.",
-        "Click or press [SPACE] to try again"
+        ""
       );
+      drawEndButtons();
     } else if (gameState === STATE.VICTORY) {
       drawOverlay(
         "CALIBRATION COMPLETE",
         `Every fret and bridge rings true.   Final Score: ${score}`,
-        "Click or press [SPACE] to play again"
+        ""
       );
+      drawEndButtons();
     }
     ctx.restore();
+  }
+
+  function drawEndButtons() {
+    const btns = [
+      { x: W / 2 - 190, label: "Restart Level" },
+      { x: W / 2 + 20, label: "Main Menu" },
+    ];
+    for (const b of btns) {
+      ctx.save();
+      ctx.fillStyle = "#8c6b32";
+      ctx.fillRect(b.x, H / 2 + 56, 170, 44);
+      ctx.strokeStyle = "#e6d5bc";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(b.x, H / 2 + 56, 170, 44);
+      ctx.font = "bold 17px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#120d0a";
+      ctx.fillText(b.label, b.x + 85, H / 2 + 84);
+      ctx.restore();
+    }
   }
 
   function loop(timestamp) {
