@@ -98,6 +98,7 @@
   };
 
   let gameState = STATE.TITLE;
+  let currentLevel = 1; // Level 1: guided starter stage; Level 2: full workshop
   let lastTime = 0;
   let elapsed = 0;
 
@@ -204,19 +205,22 @@
   let dragLastX = 0;
   const keysHeld = new Set();
 
-  function resetGame() {
+  function startLevel(level) {
+    currentLevel = level;
     sanity = 100;
     pressure = 18;
     stringTension = 10;
     threat = 0;
     threatPhase = "dormant";
-    threatTimer = 5 + Math.random() * 4;
+    threatTimer = level === 1 ? 999 : 5 + Math.random() * 4;
     stalkerSide = Math.random() < 0.5 ? -1 : 1;
     lampOn = true;
     lampFlicker = 1;
     stations.forEach((s) => {
+      const activeInLevel1 = s.id === "micrometer-1" || s.id === "bridge-left";
+      s.active = level === 2 || activeInLevel1;
       s.progress = 0;
-      s.done = false;
+      s.done = !s.active;
       if (s.isMicrometer) {
         s.value = s.id === "micrometer-1" ? 0.12 : 0.85;
       }
@@ -230,9 +234,16 @@
     });
     activeMicrometer = stations[0];
     draggingMicrometer = null;
-    message = "Drag micrometers or use Arrows/Q/E to dial target mm. Hold click on bridges/soundboard. [SPACE] lamp.";
-    messageTimer = 7;
+    message =
+      level === 1
+        ? "Level 1 (Starter): Follow the step-by-step guide below."
+        : "Level 2 (Full Workshop): Calibrate all 5 stations. [SPACE] douses the lamp when it watches.";
+    messageTimer = 6;
     gameState = STATE.PLAYING;
+  }
+
+  function resetGame() {
+    startLevel(1);
   }
 
   function adjustMicrometer(mic, delta) {
@@ -530,8 +541,13 @@
       gameState = STATE.GAMEOVER;
       playDreadDrone();
     } else if (stations.every((s) => s.done)) {
-      gameState = STATE.VICTORY;
-      playPluck(329.6);
+      if (currentLevel === 1) {
+        playPluck(329.6);
+        startLevel(2);
+      } else {
+        gameState = STATE.VICTORY;
+        playPluck(329.6);
+      }
     }
   }
 
@@ -841,6 +857,7 @@
   function drawStations() {
     if (gameState !== STATE.PLAYING) return;
     for (const s of stations) {
+      if (s.active === false) continue;
       ctx.save();
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
@@ -931,14 +948,26 @@
     ctx.save();
     ctx.font = "16px Georgia, serif";
     ctx.fillStyle = "#d8ccb8";
-    const doneCount = stations.filter((s) => s.done).length;
-    ctx.fillText(`Calibrations: ${doneCount} / ${stations.length}`, 28, 36);
+    const activeStations = stations.filter((s) => s.active !== false);
+    const doneCount = activeStations.filter((s) => s.done).length;
+    ctx.fillText(`Level ${currentLevel} | Calibrations: ${doneCount} / ${activeStations.length}`, 28, 36);
     ctx.fillText(`Composure: ${Math.ceil(sanity)}%`, 28, 60);
     ctx.fillStyle = stringTension >= 80 ? "#e06c65" : stringTension >= 50 ? "#e8b468" : "#d8ccb8";
     ctx.fillText(`String Tension: ${Math.round(stringTension)}%`, 28, 84);
     ctx.fillStyle = "#d8ccb8";
     ctx.fillText(`Lamp: ${lampOn ? "ON" : "DOUSED"} [SPACE]`, 28, 108);
     ctx.fillText(`Audio: ${muted ? "MUTED" : "ON"} [M]`, W - 150, 36);
+
+    if (currentLevel === 1) {
+      const mic1 = stations[0];
+      const stepText = !mic1.done
+        ? "Step 1/2: Drag the Left Micrometer (or press Arrow/Q/E keys) to dial 0.42 mm."
+        : "Step 2/2: Bridge aligned! Hold Left Click on the West Marble Bridge to release the marble.";
+      ctx.textAlign = "center";
+      ctx.font = "17px Georgia, serif";
+      ctx.fillStyle = "#f0c87d";
+      ctx.fillText(stepText, W / 2, H - 58);
+    }
 
     if (messageTimer > 0) {
       ctx.textAlign = "center";
